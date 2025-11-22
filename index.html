@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>O Sequestrador - O Jogo de Enigmas</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Courier New', Courier, monospace; user-select: none; }
+        #game-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        
+        /* HUD */
+        #crosshair { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; background-color: rgba(255, 255, 255, 0.6); border-radius: 50%; transform: translate(-50%, -50%); z-index: 2; pointer-events: none; }
+        #interaction-prompt { position: absolute; top: 60%; left: 50%; transform: translateX(-50%); color: #fff; font-size: 20px; font-weight: bold; text-shadow: 2px 2px 0 #000; background-color: rgba(0,0,0,0.6); padding: 8px 15px; border-radius: 4px; display: none; z-index: 2; pointer-events: none; border: 1px solid #444; }
+        
+        /* Status HUD */
+        #status-hud { position: absolute; top: 20px; left: 20px; z-index: 5; display: flex; flex-direction: column; gap: 10px; width: 250px; font-weight: bold; text-shadow: 1px 1px 2px black; color: #ddd; }
+        .bar-container { width: 100%; height: 10px; background: #333; border: 1px solid #555; position: relative; }
+        .bar-fill { height: 100%; transition: width 0.2s; }
+        #sanity-bar { background: #00aaff; width: 100%; }
+        #battery-bar { background: #ffaa00; width: 100%; }
+        #stamina-bar { background: #00ff88; width: 100%; }
+        #noise-bar-container .bar-fill { background: #ff4444; width: 0%; transition: width 0.1s; }
+        .bar-label { font-size: 12px; margin-bottom: 2px; display: flex; justify-content: space-between; }
+        #controls-hint { position: absolute; bottom: 20px; left: 20px; color: #888; font-size: 12px; z-index: 5; background: rgba(0,0,0,0.7); padding: 15px; border-radius: 5px; border: 1px solid #444; }
+
+        /* Overlays */
+        #eyes-closed-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 40; opacity: 0; pointer-events: none; transition: opacity 0.3s ease-in-out; display: flex; align-items: center; justify-content: center; }
+        #eyes-text { color: #555; font-size: 14px; letter-spacing: 3px; opacity: 0; transition: opacity 1s; }
+        #hallucination-text { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #f00; font-size: 80px; font-weight: bold; opacity: 0; pointer-events: none; z-index: 45; text-shadow: 5px 0 0 #000; white-space: nowrap; }
+        
+        /* Note Overlay */
+        #note-overlay { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 150; align-items: center; justify-content: center; flex-direction: column; }
+        #note-paper { background: #dcd0c0; color: #000; padding: 40px; width: 400px; min-height: 300px; font-family: 'Courier New', Courier, monospace; font-weight: bold; box-shadow: 0 0 50px #000; transform: rotate(-2deg); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+        #note-content { font-size: 18px; margin-bottom: 20px; }
+        .close-note-btn { border: 2px solid #000; background: transparent; padding: 5px 10px; cursor: pointer; font-weight: bold; }
+
+        /* Screens */
+        #start-screen, #win-screen, #lose-screen, #night-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 200; text-align: center; color: #fff; background: #050505; }
+        #night-screen { background: #000; z-index: 300; display: none; opacity: 1; transition: opacity 2s; }
+        #win-screen, #lose-screen { display: none; cursor: default; }
+        #win-screen { background: #efe; color: #000; }
+        #lose-screen { background: #200; color: #f00; }
+        h1 { text-transform: uppercase; letter-spacing: 5px; margin-bottom: 10px; }
+        #objective-hud { position: absolute; top: 20px; right: 20px; color: #ddd; font-size: 18px; text-align: right; z-index: 5; text-shadow: 1px 1px 2px black; display: none; }
+        #night-indicator { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); color: #a00; font-size: 24px; font-weight: bold; z-index: 5; text-transform: uppercase; letter-spacing: 5px; text-shadow: 0 0 10px #000; }
+        #progress-bar-container { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: 200px; height: 4px; background: #333; z-index: 5; }
+        #progress-fill { height: 100%; background: #a00; width: 0%; transition: width 0.5s; }
+        #notification-area { position: absolute; top: 100px; left: 20px; z-index: 10; display: flex; flex-direction: column; gap: 10px; }
+
+        /* Dialogue UI */
+        #telltale-ui { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 100; background: rgba(0, 0, 0, 0.95); border-top: 60px solid black; border-bottom: 60px solid black; box-sizing: border-box; }
+        #dialogue-speaker { position: absolute; top: 10%; left: 50%; transform: translateX(-50%); color: #888; font-size: 18px; text-transform: uppercase; letter-spacing: 2px; }
+        #dialogue-box { position: absolute; top: 15%; left: 50%; transform: translateX(-50%); width: 70%; text-align: center; color: #fff; font-size: 20px; line-height: 1.5; text-shadow: 1px 1px 2px #000; background: rgba(20, 20, 20, 0.95); padding: 30px; border-radius: 5px; border: 1px solid #444; min-height: 100px; }
+        #choices-container { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); width: 80%; display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; }
+        .choice-btn { background: rgba(10, 10, 10, 0.95); border: 1px solid #666; color: #ddd; padding: 15px 25px; font-family: inherit; font-size: 16px; cursor: pointer; transition: all 0.2s; min-width: 250px; flex: 1; max-width: 45%; }
+        .choice-btn:hover { background: #fff; color: #000; transform: scale(1.02); }
+        #timer-container { position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); width: 80%; height: 4px; background: #333; border-radius: 2px; overflow: hidden; }
+        #timer-bar { width: 100%; height: 100%; background: #d00; transform-origin: left; }
+
+        /* Keypad UI */
+        #keypad-ui { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #222; padding: 20px; border: 4px solid #444; border-radius: 10px; z-index: 150; box-shadow: 0 0 20px #000; text-align: center; }
+        #keypad-display { background: #000; color: #0f0; font-family: 'Courier New'; font-size: 30px; padding: 10px; margin-bottom: 15px; border: 1px solid #555; letter-spacing: 5px; min-height: 40px; }
+        .key-row { display: flex; justify-content: center; gap: 10px; margin-bottom: 10px; }
+        .key-btn { width: 50px; height: 50px; background: #444; color: white; border: none; font-size: 20px; cursor: pointer; }
+        .key-btn:hover { background: #666; }
+        .key-btn.action { background: #500; width: 100px; }
+        .key-btn.enter { background: #050; width: 100px; }
+        
+        #screen-fx { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; background: red; opacity: 0; mix-blend-mode: overlay; transition: opacity 0.5s; }
+    </style>
+    
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <!-- TELA INICIAL -->
+    <div id="start-screen">
+        <h1 style="color: #d00;">O Sequestrador</h1>
+        <p style="color: #aaa;">Edição Enigmas Mortais</p>
+        <hr style="width: 50%; border-color: #333; margin: 20px 0;">
+        <p><b>[F]</b> Lanterna (Gasta Bateria)</p>
+        <p><b>[SHIFT]</b> Correr</p>
+        <p><b>[C]</b> Agachar (Silencioso)</p>
+        <br>
+        <p style="color: #0af;">REGRAS DE SANIDADE:</p>
+        <p>- Sanidade começa em 100%.</p>
+        <p>- Cada resposta errada no telefone: <span style="color:red">-25% Sanidade</span>.</p>
+        <p>- Se a sanidade zerar: Game Over.</p>
+        <p>- Acerte as charadas para sobreviver.</p>
+        <br>
+        <p style="border: 1px solid #555; padding: 10px; display: inline-block; margin-top: 20px;">CLIQUE PARA COMEÇAR</p>
+    </div>
+
+    <!-- HUDs -->
+    <div id="status-hud">
+        <div>
+            <div class="bar-label"><span>SANIDADE</span><span id="sanity-val">100%</span></div>
+            <div class="bar-container"><div id="sanity-bar" class="bar-fill"></div></div>
+        </div>
+        <div>
+            <div class="bar-label"><span>BATERIA</span><span id="battery-val">100%</span></div>
+            <div class="bar-container"><div id="battery-bar" class="bar-fill"></div></div>
+        </div>
+        <div>
+            <div class="bar-label"><span>ESTAMINA</span><span id="stamina-val">100%</span></div>
+            <div class="bar-container"><div id="stamina-bar" class="bar-fill"></div></div>
+        </div>
+        <div style="margin-top: 10px;">
+            <div class="bar-label"><span>RUÍDO (dB)</span><span id="noise-val"></span></div>
+            <div class="bar-container" id="noise-bar-container"><div id="noise-bar" class="bar-fill"></div></div>
+        </div>
+    </div>
+
+    <div id="controls-hint">
+        WASD: Mover | SHIFT: Correr | F: Luz | C: Agachar | E: Interagir
+    </div>
+
+    <div id="eyes-closed-overlay"><div id="eyes-text">VOCÊ ESTÁ SEGURO NA SUA MENTE...</div></div>
+    <div id="hallucination-text">ELE TE VIU</div>
+
+    <!-- NOTAS -->
+    <div id="note-overlay">
+        <div id="note-paper">
+            <div id="note-content">Texto da nota aqui...</div>
+            <button class="close-note-btn" onclick="closeNote()">GUARDAR NOTA</button>
+        </div>
+    </div>
+
+    <!-- TELAS -->
+    <div id="night-screen">
+        <div id="night-title">NOITE 1</div>
+        <div id="night-desc">Os Enigmas dos Mortos</div>
+    </div>
+    <div id="win-screen">
+        <h1>VOCÊ ESCAPOU</h1>
+        <p>Sua lógica foi mais forte que o medo.</p>
+        <button onclick="location.reload()" style="padding: 10px; margin-top: 20px; cursor: pointer;">JOGAR NOVAMENTE</button>
+    </div>
+    <div id="lose-screen">
+        <h1 id="death-reason">MORTO</h1>
+        <p>Sua mente falhou.</p>
+        <button onclick="location.reload()" style="padding: 10px; margin-top: 20px; cursor: pointer; background: #500; color: white; border: none;">TENTAR DE NOVO</button>
+    </div>
+
+    <!-- GAME WORLD UI -->
+    <div id="game-container"></div>
+    <div id="crosshair"></div>
+    <div id="interaction-prompt">Interagir [E]</div>
+    <div id="night-indicator">NOITE 1</div>
+    <div id="progress-bar-container"><div id="progress-fill"></div></div>
+    <div id="notification-area"></div>
+    <div id="screen-fx"></div>
+    
+    <div id="objective-hud">
+        SENHA:<br>
+        <span id="digit-0" class="code-slot">?</span>
+        <span id="digit-1" class="code-slot">?</span>
+        <span id="digit-2" class="code-slot">?</span>
+        <span id="digit-3" class="code-slot">?</span>
+    </div>
+
+    <!-- UI INTERATIVA -->
+    <div id="telltale-ui">
+        <div id="dialogue-speaker">DESCONHECIDO</div>
+        <div id="dialogue-box">...</div>
+        <div id="timer-container"><div id="timer-bar"></div></div>
+        <div id="choices-container"></div>
+    </div>
+
+    <div id="keypad-ui">
+        <div id="keypad-display">----</div>
+        <div class="key-row"><button class="key-btn" onclick="typeKey(1)">1</button><button class="key-btn" onclick="typeKey(2)">2</button><button class="key-btn" onclick="typeKey(3)">3</button></div>
+        <div class="key-row"><button class="key-btn" onclick="typeKey(4)">4</button><button class="key-btn" onclick="typeKey(5)">5</button><button class="key-btn" onclick="typeKey(6)">6</button></div>
+        <div class="key-row"><button class="key-btn" onclick="typeKey(7)">7</button><button class="key-btn" onclick="typeKey(8)">8</button><button class="key-btn" onclick="typeKey(9)">9</button></div>
+        <div class="key-row"><button class="key-btn action" onclick="typeKey('C')">CLR</button><button class="key-btn" onclick="typeKey(0)">0</button><button class="key-btn enter" onclick="checkCode()">ENTER</button></div>
+        <p style="color: #666; font-size: 12px; margin-top: 10px;">[ESC] para fechar</p>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+        // --- 1. CONFIGURAÇÃO INICIAL ---
+        const secretCode = [
+            Math.floor(Math.random() * 10),
+            Math.floor(Math.random() * 10),
+            Math.floor(Math.random() * 10),
+            Math.floor(Math.random() * 10)
+        ];
+        console.log("Código Secreto:", secretCode.join(''));
+
+        const gameState = {
+            isPlaying: false,
+            inDialogue: false,
+            inKeypad: false,
+            inNote: false,
+            phoneRinging: false,
+            night: 1, 
+            nightProgress: 0,
+            interactionsPerNight: 10,
+            digitsFound: [false, false, false, false],
+            sanity: 100,
+            battery: 100,
+            stamina: 100, 
+            flashlightOn: false,
+            isCrouching: false,
+            isEyesClosed: false,
+            isRunning: false,
+            noiseLevel: 0,
+            grabberActive: false, 
+            batteriesInScene: [],
+            notesInScene: []
+        };
+
+        const config = {
+            timerDuration: 30000, 
+            walkSpeed: 3.0,
+            runSpeed: 6.0, 
+            sanityPenalty: 25.0, 
+            batteryDrain: 1.0,
+            staminaDrain: 20.0,
+            staminaRegen: 5.0,
+            sanityGainEyesClosed: 10.0,
+            sanityGainLight: 5.0 
+        };
+
+        let timerInterval, dialogueTimeout;
+        let currentInput = "";
+        let prevTime = performance.now();
+
+        // --- 2. AMBIENTE 3D ---
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x101015, 0.07); 
+        
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.y = 1.6;
+
+        const flashlight = new THREE.SpotLight(0xffffff, 0, 30, Math.PI/3, 0.5, 1);
+        flashlight.position.set(0, 0, 0);
+        flashlight.target.position.set(0, 0, -1);
+        camera.add(flashlight);
+        camera.add(flashlight.target);
+        scene.add(camera);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setClearColor(0x101015);
+        renderer.shadowMap.enabled = true;
+        document.getElementById('game-container').appendChild(renderer.domElement);
+
+        // Materiais e Objetos
+        const matWall = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.8 });
+        const matFloor = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.9 });
+        const matDoor = new THREE.MeshStandardMaterial({ color: 0x441111, metalness: 0.6, roughness: 0.4 });
+        
+        const room = new THREE.Mesh(new THREE.BoxGeometry(10, 5, 10), matWall);
+        room.material.side = THREE.BackSide;
+        room.receiveShadow = true;
+        scene.add(room);
+
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), matFloor);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = -2.5;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        const phoneGroup = new THREE.Group();
+        const pMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+        const pBase = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.2), pMat);
+        const pHand = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.2), pMat);
+        pHand.position.set(0, 0.2, 0.1);
+        pHand.rotation.z = 0.1;
+        phoneGroup.add(pBase, pHand);
+        phoneGroup.position.set(0, 0, -4.9);
+        scene.add(phoneGroup);
+        const phoneLight = new THREE.PointLight(0x4444ff, 1, 3);
+        phoneLight.position.set(0, 0.5, -4.5);
+        scene.add(phoneLight);
+
+        const doorGroup = new THREE.Group();
+        const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(2.5, 4, 0.2), matDoor);
+        const keypadMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.6, 0.05), new THREE.MeshBasicMaterial({color: 0x111}));
+        keypadMesh.position.set(0.8, 0, 0.15);
+        const padLight = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+        padLight.position.set(0.8, 0.25, 0.18);
+        const dangerLight = new THREE.PointLight(0xff0000, 0, 20); 
+        dangerLight.position.set(0, 2, 4);
+        doorGroup.add(doorMesh, keypadMesh, padLight);
+        doorGroup.position.set(0, -0.5, 4.9);
+        scene.add(doorGroup);
+        scene.add(dangerLight);
+
+        const radioGroup = new THREE.Group();
+        const rBox = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.2), new THREE.MeshStandardMaterial({color:0x332211}));
+        const rScreen = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.01), new THREE.MeshBasicMaterial({color:0x002200}));
+        rScreen.position.set(0.1, 0, 0.1);
+        radioGroup.add(rBox, rScreen);
+        radioGroup.position.set(-3, -1.5, -3); 
+        radioGroup.rotation.y = Math.PI/4;
+        scene.add(radioGroup);
+        const radioLight = new THREE.PointLight(0x00ff00, 0, 1);
+        radioLight.position.copy(radioGroup.position);
+        scene.add(radioLight);
+
+        // O Sequestrador (Modelo Humanóide Melhorado)
+        const grabber = new THREE.Group();
+        
+        const coatMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9 });
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xd0b090, roughness: 0.6 });
+        const maskMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.4, metalness: 0.2 });
+        const blackMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+
+        // Pernas
+        const legGeo = new THREE.CylinderGeometry(0.12, 0.1, 1.6);
+        const leftLeg = new THREE.Mesh(legGeo, coatMat);
+        leftLeg.position.set(-0.2, 0.8, 0);
+        const rightLeg = new THREE.Mesh(legGeo, coatMat);
+        rightLeg.position.set(0.2, 0.8, 0);
+
+        // Tronco (Sobretudo)
+        const torsoGeo = new THREE.CylinderGeometry(0.35, 0.45, 1.4);
+        const torso = new THREE.Mesh(torsoGeo, coatMat);
+        torso.position.y = 2.2;
+
+        // Braços
+        const armGeo = new THREE.CylinderGeometry(0.1, 0.08, 1.3);
+        const leftArm = new THREE.Mesh(armGeo, coatMat);
+        leftArm.position.set(-0.55, 2.1, 0);
+        leftArm.rotation.z = 0.2;
+        const rightArm = new THREE.Mesh(armGeo, coatMat);
+        rightArm.position.set(0.55, 2.1, 0);
+        rightArm.rotation.z = -0.2;
+
+        // Cabeça
+        const headGeo = new THREE.SphereGeometry(0.25);
+        const head = new THREE.Mesh(headGeo, skinMat); // Nuca de pele
+        head.position.y = 3.1;
+
+        // MÁSCARA
+        const maskGeo = new THREE.SphereGeometry(0.26, 32, 32, 0, Math.PI * 2, 0, Math.PI * 0.35);
+        const mask = new THREE.Mesh(maskGeo, maskMat);
+        mask.rotation.x = -Math.PI / 2;
+        mask.position.set(0, 0, 0.02);
+        head.add(mask);
+
+        // Detalhes da Máscara
+        const eyeHoleGeo = new THREE.CircleGeometry(0.04);
+        const leftEye = new THREE.Mesh(eyeHoleGeo, blackMat);
+        leftEye.position.set(-0.1, 0.1, 0.23);
+        leftEye.rotation.y = -0.2;
+        head.add(leftEye);
+
+        const rightEye = new THREE.Mesh(eyeHoleGeo, blackMat);
+        rightEye.position.set(0.1, 0.1, 0.23);
+        rightEye.rotation.y = 0.2;
+        head.add(rightEye);
+
+        const mouthGeo = new THREE.TorusGeometry(0.1, 0.02, 16, 20, Math.PI);
+        const mouth = new THREE.Mesh(mouthGeo, blackMat);
+        mouth.rotation.x = Math.PI;
+        mouth.position.set(0, -0.1, 0.22);
+        head.add(mouth);
+
+        // Cartola
+        const hatBrimGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.05);
+        const hatBrim = new THREE.Mesh(hatBrimGeo, coatMat);
+        hatBrim.position.y = 0.2;
+        
+        const hatTopGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.4);
+        const hatTop = new THREE.Mesh(hatTopGeo, coatMat);
+        hatTop.position.y = 0.4;
+        
+        head.add(hatBrim);
+        head.add(hatTop);
+
+        grabber.add(leftLeg, rightLeg, torso, leftArm, rightArm, head);
+        grabber.position.set(0, -2.5, 4.0); 
+        grabber.visible = false;
+        scene.add(grabber);
+
+        const moonLight = new THREE.AmbientLight(0x303050, 1.5);
+        scene.add(moonLight);
+        const ceilingLight = new THREE.PointLight(0x404050, 0.8, 15);
+        ceilingLight.position.set(0, 2.3, 0);
+        scene.add(ceilingLight);
+
+        // SPAWNERS
+        const batteryGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.2, 8);
+        const batteryMat = new THREE.MeshStandardMaterial({ color: 0x00ff00, emissive: 0x004400 });
+        const noteGeo = new THREE.PlaneGeometry(0.3, 0.4);
+        const noteMat = new THREE.MeshBasicMaterial({ color: 0xdddddd, side: THREE.DoubleSide });
+
+        function spawnBattery() {
+            if (gameState.batteriesInScene.length > 2) return;
+            const bat = new THREE.Mesh(batteryGeo, batteryMat);
+            bat.position.set((Math.random()*8)-4, -2.4, (Math.random()*8)-4);
+            bat.rotation.set(Math.random(), Math.random(), Math.PI/2);
+            scene.add(bat);
+            gameState.batteriesInScene.push(bat);
+        }
+
+        const loreTexts = [
+            "Dia 4: O rádio chia antes dele vir.",
+            "Ele ouve tudo. Não corra.",
+            "A luz vermelha é o fim.",
+            "Responda corretamente ou enlouqueça.",
+            "A porta precisa de 4 números."
+        ];
+
+        function spawnNote() {
+            if (gameState.notesInScene.length > 2) return;
+            const note = new THREE.Mesh(noteGeo, noteMat);
+            note.position.set((Math.random()*8)-4, -2.49, (Math.random()*8)-4);
+            note.rotation.x = -Math.PI/2;
+            note.rotation.z = Math.random() * Math.PI;
+            note.userData = { text: loreTexts[Math.floor(Math.random() * loreTexts.length)] };
+            scene.add(note);
+            gameState.notesInScene.push(note);
+        }
+        spawnBattery(); spawnBattery(); spawnNote(); spawnNote();
+
+        // --- DIÁLOGOS ---
+        const wrongNode = { text: "Errado... sua mente trinca.", wrong: true, end: true, advance: true };
+        const rightNode = (text) => ({ text: text, end: true, advance: true });
+
+        function generateRiddle(idx, num) {
+            const numRiddles = {
+                0: ["Sou o começo de tudo, mas não valho nada sozinho.", "Quantos chifres tem um cavalo normal?"],
+                1: ["Quantos narizes tem em seu rosto?", "Sou o número solitário. O primeiro."],
+                2: ["Quantos sapatos formam um par?", "Somos olhos, somos ouvidos, somos braços. Quantos somos?"],
+                3: ["Quantas cores tem um semáforo?", "Quantos lados tem um triângulo?"],
+                4: ["Quantas patas tem um cachorro?", "Quantas estações tem o ano?"],
+                5: ["Quantos dedos tem em uma luva?", "Quantas pontas tem uma estrela comum?"],
+                6: ["Quanto é meia dúzia?", "Quantas cordas tem um violão padrão?"],
+                7: ["Quantas cores tem o arco-íris?", "Quantos dias tem a semana?"],
+                8: ["Quantas patas tem uma aranha?", "Deite-me e serei o infinito."],
+                9: ["Quantos meses dura uma gestação normal?", "Sou o maior número de um só dígito."]
+            };
+            const options = numRiddles[num];
+            return options[Math.floor(Math.random() * options.length)];
+        }
+
+        const dialogos = {
+            noite1: [
+                { speaker: "Billy", intro: { text: "O que é, o que é? Cai em pé e corre deitado?", choices: [{text:"Gato", next:"w"}, {text:"Chuva", next:"c"}], default:0 }, nodes: { c: rightNode("Correto. A chuva esconde minhas lágrimas."), w: wrongNode } },
+                { speaker: "Suzy", intro: { text: "O que é, o que é? Tem cabeça, tem dente, mas não é bicho e nem é gente?", choices: [{text:"Alho", next:"c"}, {text:"Pente", next:"w"}], default:0 }, nodes: { c: rightNode("O cheiro é forte..."), w: wrongNode } },
+                { speaker: "O Soldado", intro: { text: "Quem me faz não me quer. Quem me compra não me usa. Quem me usa não me vê.", choices: [{text:"Caixão", next:"c"}, {text:"Veneno", next:"w"}], default:0 }, nodes: { c: rightNode("Durma bem no seu."), w: wrongNode } },
+                { speaker: "Mãe", intro: { text: "O que é, o que é? Quanto mais se tira, maior fica?", choices: [{text:"Dívida", next:"w"}, {text:"Buraco", next:"c"}], default:0 }, nodes: { c: rightNode("Cuidado para não cair."), w: wrongNode } },
+                { speaker: "Sussurro", intro: { text: "Tenho cidades, mas não casas. Montanhas, mas não árvores. Água, mas não peixe.", choices: [{text:"Mapa", next:"c"}, {text:"Globo", next:"w"}], default:0 }, nodes: { c: rightNode("Não há mapa para sair daqui."), w: wrongNode } },
+                { speaker: "Gritador", intro: { text: "Sempre venho, nunca chego. Tenho nome de futuro.", choices: [{text:"Esperança", next:"w"}, {text:"Amanhã", next:"c"}], default:0 }, nodes: { c: rightNode("O amanhã nunca chega para nós."), w: wrongNode } },
+                { speaker: "Afogado", intro: { text: "Enche uma casa completa, mas não enche uma mão. Amarrado nas costas, voa sem ter chão.", choices: [{text:"Botão", next:"c"}, {text:"Poeira", next:"w"}], default:0 }, nodes: { c: rightNode("Abotoe seu casaco. Está frio."), w: wrongNode } },
+                { speaker: "Cinzas", intro: { text: "O que é, o que é? Anda com os pés na cabeça?", choices: [{text:"Piolho", next:"c"}, {text:"Invertido", next:"w"}], default:0 }, nodes: { c: rightNode("Coça..."), w: wrongNode } },
+                { speaker: "Corredor", intro: { text: "O que é, o que é? Dá muitas voltas e não sai do lugar?", choices: [{text:"Pião", next:"w"}, {text:"Relógio", next:"c"}], default:0 }, nodes: { c: rightNode("Seu tempo está acabando."), w: wrongNode } },
+                { speaker: "Parede", intro: { text: "O que é, o que é? Tem coroa mas não é rei, tem raiz mas não é planta?", choices: [{text:"Dente", next:"c"}, {text:"Abacaxi", next:"w"}], default:0 }, nodes: { c: rightNode("Ele vai arrancar os seus."), w: wrongNode } }
+            ],
+            noite2: [
+                { speaker: "O SEQUESTRADOR", intro: { text: "O que é meu, mas meus amigos usam mais do que eu?", choices:[{text:"Meu Nome", next:"c"}, {text:"Meu Dinheiro", next:"w"}], default:0 }, nodes: { c: rightNode("Vou chamar seu nome quando te matar."), w: wrongNode } },
+                { speaker: "O SEQUESTRADOR", intro: { text: "Sou alto quando jovem e pequeno quando velho. Ilumino a vida e choro ao morrer.", choices:[{text:"Sol", next:"w"}, {text:"Vela", next:"c"}], default:0 }, nodes: { c: rightNode("Sua vela está no fim."), w: wrongNode } },
+                { speaker: "O SEQUESTRADOR", intro: { text: "O que passa diante do sol sem fazer sombra?", choices:[{text:"O Vento", next:"c"}, {text:"O Vidro", next:"w"}], default:0 }, nodes: { c: rightNode("Frio como o vento."), w: wrongNode } },
+                { speaker: "O SEQUESTRADOR", intro: { text: "Quebra ao falar seu nome. É tão frágil...", choices:[{text:"Cristal", next:"w"}, {text:"Silêncio", next:"c"}], default:0 }, nodes: { c: rightNode("Xiu..."), w: wrongNode } },
+                { speaker: "O SEQUESTRADOR", intro: { text: "Só tenho uma cor, mas tenho vários tamanhos. Estou com você no sol, mas sumo na chuva.", choices:[{text:"Sombra", next:"c"}, {text:"Tristeza", next:"w"}], default:0 }, nodes: { c: rightNode("Sua sombra vai ficar aqui para sempre."), w: wrongNode } },
+                { speaker: "O SEQUESTRADOR", intro: { text: "Tenho pescoço e não tenho cabeça. Tenho braços mas não mãos.", choices:[{text:"Fantasma", next:"w"}, {text:"Camisa", next:"c"}], default:0 }, nodes: { c: rightNode("A camisa de força te espera."), w: wrongNode } },
+                { speaker: "O SEQUESTRADOR", intro: { text: "Tenho boca mas não falo. Tenho leito mas não durmo. Corro mas não tenho pés.", choices:[{text:"Rio", next:"c"}, {text:"Cobra", next:"w"}], default:0 }, nodes: { c: rightNode("O rio leva tudo."), w: wrongNode } },
+                { speaker: "O SEQUESTRADOR", intro: { text: "Tenho dentes, mas não mordo. Desembaraço caminhos.", choices:[{text:"Pente", next:"c"}, {text:"Serrote", next:"w"}], default:0 }, nodes: { c: rightNode("Vou pentear seu cabelo... depois."), w: wrongNode } },
+                { speaker: "O SEQUESTRADOR", intro: { text: "O que entra na água e não se molha?", choices:[{text:"Peixe", next:"w"}, {text:"Sombra", next:"c"}], default:0 }, nodes: { c: rightNode("Você não é feito de sombra. Você afunda."), w: wrongNode } },
+                { speaker: "O SEQUESTRADOR", intro: { text: "O que é que enche a casa mas não ocupa espaço?", choices:[{text:"Luz", next:"c"}, {text:"Móveis", next:"w"}], default:0 }, nodes: { c: rightNode("Vou apagar a luz."), w: wrongNode } }
+            ],
+            noite3: [], 
+            confronto: [
+                {
+                    speaker: "O SEQUESTRADOR",
+                    intro: {
+                        text: "Você me ouve, mas não me vê. Não tenho corpo, mas respondo a todos. O que sou?",
+                        choices: [{ text: "Eco", next: "safe" }, { text: "Vento", next: "death" }],
+                        default: 1
+                    },
+                    nodes: {
+                        safe: { text: "Correto. Agora suma.", end: true, grabberLeaves: true },
+                        death: { text: "Errado. Sou eu.", end: true, death: "Errou o enigma do monstro." }
+                    }
+                },
+                {
+                    speaker: "O SEQUESTRADOR",
+                    intro: {
+                        text: "Tenho chaves mas não abro portas. Tenho notas mas não dinheiro. O que sou?",
+                        choices: [{ text: "Piano", next: "safe" }, { text: "Carteira", next: "death" }],
+                        default: 1
+                    },
+                    nodes: {
+                        safe: { text: "Toque uma música de funeral.", end: true, grabberLeaves: true },
+                        death: { text: "Burro.", end: true, death: "Errou o enigma." }
+                    }
+                }
+            ],
+            falhaSenha: {
+                speaker: "O SEQUESTRADOR",
+                intro: { text: "Senha errada. Última chance: O que tem um olho mas não vê?", choices: [{text:"Agulha", next:"d"},{text:"Ciclope", next:"d"}], default:0 },
+                nodes: { d: { text: "Não importa. Você falhou.", end: true, death: "Senha Incorreta" } }
+            }
+        };
+
+        const passIndices = [2, 4, 7, 9];
+        for(let i=0; i<10; i++) {
+            if(passIndices.includes(i)) {
+                let idx = passIndices.indexOf(i);
+                let rid = generateRiddle(idx, secretCode[idx]);
+                dialogos.noite3.push({
+                    speaker: "O GUIA", intro: { text: `DÍGITO ${idx+1}: ${rid}`, choices: [{text:"Entendi", next:"e"}, {text:"Não sei", next:"w"}], default:0 }, nodes: { e: { text:"Guarde isso.", end:true, advance:true, digitIndex:idx }, w: wrongNode }
+                });
+            } else {
+                dialogos.noite3.push({ 
+                    speaker: "Interferência", 
+                    intro: { text: "O que não existe, mas tem nome?", choices: [{text:"Nada", next:"e"}, {text:"Tudo", next:"w"}], default:0 }, 
+                    nodes: { e: {text:"...", end:true, advance:true}, w: wrongNode } 
+                });
+            }
+        }
+
+        // --- 5. LÓGICA DE JOGO ---
+        const controls = new PointerLockControls(camera, renderer.domElement);
+
+        function transitionToNight(n) {
+            gameState.night = n;
+            gameState.nightProgress = 0;
+            document.getElementById('progress-fill').style.width = '0%';
+            const screen = document.getElementById('night-screen');
+            document.getElementById('night-title').textContent = `NOITE ${n}`;
+            document.getElementById('night-indicator').textContent = `NOITE ${n}`;
+            if(n===3) {
+                document.getElementById('objective-hud').style.display = 'block';
+                padLight.material.color.setHex(0xffff00);
+            }
+            screen.style.display = 'flex';
+            setTimeout(() => { screen.style.opacity = 0; }, 3000);
+            setTimeout(() => { screen.style.display = 'none'; screen.style.opacity = 1; scheduleCall(); }, 4000);
+        }
+
+        function scheduleCall() {
+            if (gameState.inDialogue || !gameState.isPlaying || gameState.grabberActive || gameState.inNote) return;
+            if (gameState.nightProgress >= gameState.interactionsPerNight) {
+                if (gameState.night < 3) transitionToNight(gameState.night + 1);
+                else showNotification("USE O TECLADO AGORA.");
+                return;
+            }
+            const grabberChance = gameState.night * 0.15;
+            if (Math.random() < grabberChance) setTimeout(startGrabberEvent, 2000);
+            else setTimeout(startRinging, 2000);
+        }
+
+        function startRinging() {
+            if(gameState.grabberActive) return;
+            gameState.phoneRinging = true;
+            showNotification("TELEFONE TOCANDO");
+        }
+
+        function startGrabberEvent() {
+            if(gameState.inDialogue || gameState.grabberActive) return;
+            gameState.grabberActive = true;
+            gameState.phoneRinging = false;
+            radioLight.intensity = 2;
+            rScreen.material.color.setHex(0x00ff00);
+            showNotification("O RÁDIO ESTÁ CHIANDO...");
+            let shakeCount = 0;
+            const shakeInterval = setInterval(() => {
+                radioGroup.position.x += (Math.random()-0.5)*0.05;
+                shakeCount++;
+                if(shakeCount > 10) { clearInterval(shakeInterval); activateRedLight(); }
+            }, 200);
+        }
+
+        function activateRedLight() {
+            showNotification("LUZ VERMELHA! ELE ESTÁ VINDO!");
+            radioLight.intensity = 0; 
+            rScreen.material.color.setHex(0x220000);
+            dangerLight.intensity = 5;
+            let blinkCount = 0;
+            const blinkInterval = setInterval(() => {
+                dangerLight.intensity = (dangerLight.intensity === 0) ? 10 : 0;
+                blinkCount++;
+                if(blinkCount > 6) { clearInterval(blinkInterval); checkSurvival(); }
+            }, 500);
+        }
+
+        function checkSurvival() {
+            dangerLight.intensity = 20;
+            grabber.visible = true;
+            let safe = true;
+            if (gameState.flashlightOn || gameState.noiseLevel > 30 || (!gameState.isCrouching && !gameState.isEyesClosed)) {
+                safe = false;
+            }
+            if (!safe) {
+                const confronts = dialogos.confronto;
+                const randomConfront = confronts[Math.floor(Math.random() * confronts.length)];
+                setTimeout(() => { startDialogue(randomConfront); }, 500);
+            } else {
+                showNotification("Ele está no quarto...");
+                setTimeout(() => { forceGrabberLeave(); showNotification("Ele foi embora."); }, 4000);
+            }
+        }
+
+        function forceGrabberLeave() {
+            showNotification("Ele acreditou em você...");
+            grabber.visible = false;
+            dangerLight.intensity = 0;
+            gameState.grabberActive = false;
+            scheduleCall();
+        }
+
+        // INPUTS
+        window.addEventListener('keydown', (e) => {
+            if (!gameState.isPlaying || gameState.inNote) return;
+            switch(e.code) {
+                case 'KeyF': if(gameState.battery>0){gameState.flashlightOn=!gameState.flashlightOn; flashlight.intensity=gameState.flashlightOn?8:0;} break;
+                case 'KeyC': gameState.isCrouching=true; camera.position.y=0.8; break;
+                case 'ShiftLeft': if(gameState.stamina>0)gameState.isRunning=true; break;
+                case 'Space': if(!gameState.isEyesClosed){gameState.isEyesClosed=true; document.getElementById('eyes-closed-overlay').style.opacity=1; document.getElementById('eyes-text').style.opacity=1;} break;
+                case 'KeyE':
+                    const t = checkInteraction();
+                    if (t==='phone'&&gameState.phoneRinging) answerPhone();
+                    if (t==='door'&&gameState.night===3) openKeypad();
+                    if (t==='battery') pickUpBattery();
+                    if (t==='note') readNote();
+                    break;
+            }
+            if (gameState.inKeypad && e.code === 'Escape') closeKeypad();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'KeyC') { gameState.isCrouching=false; camera.position.y=1.6; }
+            if (e.code === 'ShiftLeft') gameState.isRunning=false;
+            if (e.code === 'Space') { gameState.isEyesClosed=false; document.getElementById('eyes-closed-overlay').style.opacity=0; document.getElementById('eyes-text').style.opacity=0; }
+        });
+
+        function pickUpBattery() {
+            if (gameState.batteriesInScene.length > 0) {
+                const bat = gameState.batteriesInScene.pop();
+                scene.remove(bat);
+                gameState.battery = Math.min(100, gameState.battery + 40);
+                showNotification("Bateria recarregada.");
+                spawnBattery();
+            }
+        }
+
+        function readNote() {
+            if (gameState.notesInScene.length > 0) {
+                const note = gameState.notesInScene[gameState.notesInScene.length-1];
+                gameState.inNote = true;
+                document.exitPointerLock();
+                document.getElementById('note-content').textContent = note.userData.text;
+                document.getElementById('note-overlay').style.display = 'flex';
+                scene.remove(note);
+                gameState.notesInScene.pop();
+                spawnNote();
+            }
+        }
+        
+        window.closeNote = function() {
+            document.getElementById('note-overlay').style.display = 'none';
+            gameState.inNote = false;
+            controls.lock();
+        };
+
+        // Loop
+        const raycaster = new THREE.Raycaster();
+        const prompt = document.getElementById('interaction-prompt');
+
+        function checkInteraction() {
+            if (gameState.inDialogue || gameState.inKeypad || gameState.inNote) { prompt.style.display = 'none'; return; }
+            raycaster.setFromCamera(new THREE.Vector2(0,0), camera);
+            const intersects = raycaster.intersectObjects(scene.children, true);
+            if (intersects.length > 0) {
+                const d = intersects[0].distance;
+                const o = intersects[0].object;
+                if (d < 3) {
+                    if (gameState.batteriesInScene.includes(o)) { prompt.style.display='block'; prompt.textContent="[E] Pegar Pilha"; prompt.style.color="#0f0"; return 'battery'; }
+                    if (gameState.notesInScene.includes(o)) { prompt.style.display='block'; prompt.textContent="[E] Ler Nota"; prompt.style.color="#fff"; return 'note'; }
+                    let p = o;
+                    while(p.parent) {
+                        if (p===phoneGroup || p.parent===phoneGroup) { prompt.style.display='block'; prompt.textContent=gameState.phoneRinging?"[E] ATENDER":"Linha morta"; prompt.style.color=gameState.phoneRinging?"red":"#aaa"; return 'phone'; }
+                        if (p===doorGroup || p.parent===doorGroup) { prompt.style.display='block'; prompt.textContent=gameState.night===3?"[E] USAR TECLADO":"Trancada"; prompt.style.color=gameState.night===3?"#0f0":"#aaa"; return 'door'; }
+                        p=p.parent;
+                    }
+                }
+            }
+            prompt.style.display = 'none';
+            return null;
+        }
+
+        function updateHUD() {
+            document.getElementById('sanity-bar').style.width = gameState.sanity + "%";
+            document.getElementById('sanity-val').textContent = Math.floor(gameState.sanity) + "%";
+            document.getElementById('battery-bar').style.width = gameState.battery + "%";
+            document.getElementById('battery-val').textContent = Math.floor(gameState.battery) + "%";
+            document.getElementById('stamina-bar').style.width = gameState.stamina + "%";
+            document.getElementById('stamina-val').textContent = Math.floor(gameState.stamina) + "%";
+            document.getElementById('noise-bar').style.width = gameState.noiseLevel + "%";
+            document.getElementById('noise-val').textContent = Math.floor(gameState.noiseLevel) + "dB";
+            const hallText = document.getElementById('hallucination-text');
+            if (gameState.sanity < 40) {
+                if (Math.random() > 0.95) {
+                    hallText.style.opacity = 1;
+                    hallText.style.transform = `translate(-50%, -50%) rotate(${Math.random()*20-10}deg)`;
+                    document.body.style.filter = `hue-rotate(${Math.random()*360}deg)`;
+                } else { hallText.style.opacity = 0; document.body.style.filter = "none"; }
+            } else { hallText.style.opacity = 0; document.body.style.filter = "none"; }
+        }
+
+        function triggerDeath(reason) {
+            gameState.isPlaying = false;
+            document.getElementById('game-container').style.display = 'none';
+            document.getElementById('lose-screen').style.display = 'flex';
+            document.getElementById('death-reason').textContent = reason;
+            document.exitPointerLock();
+        }
+
+        const move={f:0,b:0,l:0,r:0};
+        document.addEventListener('keydown',(e)=>{if(e.code=='KeyW')move.f=1;if(e.code=='KeyS')move.b=1;if(e.code=='KeyA')move.l=1;if(e.code=='KeyD')move.r=1;});
+        document.addEventListener('keyup',(e)=>{if(e.code=='KeyW')move.f=0;if(e.code=='KeyS')move.b=0;if(e.code=='KeyA')move.l=0;if(e.code=='KeyD')move.r=0;});
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = performance.now();
+            const delta = (time - prevTime) / 1000;
+            prevTime = time;
+            if (gameState.isPlaying && !gameState.inDialogue && !gameState.inKeypad && !gameState.inNote) {
+                if (gameState.flashlightOn) {
+                    gameState.battery -= config.batteryDrain * delta;
+                    if (gameState.battery <= 0) { gameState.battery=0; gameState.flashlightOn=false; flashlight.intensity=0; showNotification("SEM BATERIA"); }
+                }
+                if (gameState.isEyesClosed) gameState.sanity = Math.min(100, gameState.sanity + config.sanityGainEyesClosed * delta);
+                let isMoving = (move.f || move.b || move.l || move.r);
+                let currentSpeed = config.walkSpeed * 0.015;
+                if (gameState.isRunning && isMoving && gameState.stamina > 0) {
+                    currentSpeed = config.runSpeed * 0.015;
+                    gameState.stamina -= config.staminaDrain * delta;
+                    if (gameState.stamina < 0) { gameState.stamina=0; gameState.isRunning=false; }
+                } else {
+                    gameState.stamina = Math.min(100, gameState.stamina + config.staminaRegen * delta);
+                }
+                if (gameState.isCrouching) currentSpeed *= 0.4; 
+                if (isMoving) {
+                    if (gameState.isRunning) gameState.noiseLevel = 100;
+                    else if (gameState.isCrouching) gameState.noiseLevel = 15;
+                    else gameState.noiseLevel = 50;
+                } else {
+                    gameState.noiseLevel = 0;
+                }
+                const d=new THREE.Vector3(); camera.getWorldDirection(d); d.y=0; d.normalize();
+                const side=new THREE.Vector3(); side.crossVectors(camera.up, d).normalize();
+                if(move.f) camera.position.addScaledVector(d,currentSpeed); 
+                if(move.b) camera.position.addScaledVector(d,-currentSpeed);
+                if(move.l) camera.position.addScaledVector(side,currentSpeed); 
+                if(move.r) camera.position.addScaledVector(side,-currentSpeed);
+                camera.position.x = Math.max(-4.5, Math.min(4.5, camera.position.x));
+                camera.position.z = Math.max(-4.5, Math.min(4.5, camera.position.z));
+                updateHUD();
+                checkInteraction();
+            }
+            renderer.render(scene, camera);
+        }
+
+        const ui = { main: document.getElementById('telltale-ui'), text: document.getElementById('dialogue-box'), choices: document.getElementById('choices-container'), speaker: document.getElementById('dialogue-speaker'), bar: document.getElementById('timer-bar') };
+        function answerPhone() { gameState.phoneRinging = false; let set; if(gameState.night===1) set=dialogos.noite1[gameState.nightProgress]; if(gameState.night===2) set=dialogos.noite2[gameState.nightProgress]; if(gameState.night===3) set=dialogos.noite3[gameState.nightProgress]; if(set) startDialogue(set); else startDialogue({speaker:"...", intro:{text:"...", choices:[{text:".", next:"e"}], default:0}, nodes:{e:{end:true, advance:true}}}); }
+        function startDialogue(data) { gameState.inDialogue = true; controls.unlock(); ui.main.style.display = 'block'; ui.speaker.textContent = data.speaker; showNode(data.intro, data.nodes); }
+        function showNode(node, allNodes) { 
+            ui.text.textContent = node.text; 
+            ui.choices.innerHTML = ''; 
+            if(node.end) { 
+                setTimeout(() => { 
+                    ui.main.style.display='none'; 
+                    gameState.inDialogue=false; 
+                    controls.lock(); 
+                    if(node.death) triggerDeath(node.death); 
+                    else { 
+                        if(node.wrong) {
+                            gameState.sanity -= config.sanityPenalty;
+                            showNotification("RESPOSTA ERRADA! -25% SANIDADE");
+                            updateHUD();
+                            if(gameState.sanity <= 0) { triggerDeath("Colapso Mental (Sanidade 0)"); return; }
+                        }
+                        if (node.grabberLeaves) forceGrabberLeave();
+                        if(node.advance) { 
+                            gameState.nightProgress++; 
+                            document.getElementById('progress-fill').style.width=(gameState.nightProgress*10)+"%"; 
+                        } 
+                        if(node.digitIndex!==undefined) { 
+                            gameState.digitsFound[node.digitIndex]=true; 
+                            document.getElementById(`digit-${node.digitIndex}`).textContent=secretCode[node.digitIndex]; 
+                            document.getElementById(`digit-${node.digitIndex}`).style.color="#0f0"; 
+                        } 
+                        if (!node.grabberLeaves) scheduleCall(); 
+                    } 
+                }, 3000); 
+                return; 
+            } 
+            node.choices.forEach((c)=>{ 
+                const b=document.createElement('button'); b.className='choice-btn'; b.textContent=c.text; 
+                b.onclick=()=>{ clearTimeout(dialogueTimeout); showNode(allNodes[c.next], allNodes); }; 
+                ui.choices.appendChild(b); 
+            }); 
+            ui.bar.style.width='100%'; 
+            setTimeout(()=>{ ui.bar.style.transition=`width ${config.timerDuration}ms linear`; ui.bar.style.width='0%'; }, 10); 
+            dialogueTimeout=setTimeout(()=>{ showNode(allNodes[node.choices[node.default||0].next], allNodes); }, config.timerDuration); 
+        }
+        window.typeKey=(k)=>{ if(k==='C') currentInput=""; else if(currentInput.length<4) currentInput+=k; document.getElementById('keypad-display').textContent=currentInput.padEnd(4,'-'); };
+        window.checkCode=()=>{ if(currentInput===secretCode.join('')) { document.getElementById('win-screen').style.display='flex'; gameState.isPlaying=false; document.exitPointerLock(); } else { document.getElementById('keypad-ui').style.display='none'; showNotification("SENHA ERRADA"); setTimeout(()=>triggerDeath("Senha Incorreta"), 1000); } };
+        function openKeypad(){ gameState.inKeypad=true; controls.unlock(); document.getElementById('keypad-ui').style.display='block'; window.typeKey('C'); }
+        function closeKeypad(){ gameState.inKeypad=false; document.getElementById('keypad-ui').style.display='none'; controls.lock(); }
+        function showNotification(t) { const n=document.createElement('div'); n.className='notification'; n.textContent=t; document.getElementById('notification-area').appendChild(n); setTimeout(()=>n.style.opacity=1, 10); setTimeout(()=>n.remove(), 3000); }
+
+        document.getElementById('start-screen').addEventListener('click', ()=>{ controls.lock(); });
+        controls.addEventListener('lock', ()=>{ document.getElementById('start-screen').style.display='none'; gameState.isPlaying=true; if(gameState.nightProgress===0 && gameState.night===1) transitionToNight(1); else scheduleCall(); });
+        controls.addEventListener('unlock', ()=>{ if(!gameState.inDialogue && !gameState.inKeypad && !gameState.inNote && gameState.isPlaying) { document.getElementById('start-screen').style.display='flex'; gameState.isPlaying=false; } });
+
+        animate();
+        window.addEventListener('resize', () => { camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+    </script>
+</body>
+</html>
